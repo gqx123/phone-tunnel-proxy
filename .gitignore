@@ -1,0 +1,7 @@
+# 本地调试产物，不入库
+_trash/
+_selftest/
+logs/
+__pycache__/
+*.log
+*.pyc
