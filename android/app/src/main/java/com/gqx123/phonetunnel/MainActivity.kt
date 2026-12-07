@@ -45,7 +45,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
         }
-        val title = TextView(this).apply { text = "手机隧道客户端 v1.1"; textSize = 20f }
+        val title = TextView(this).apply { text = "手机隧道客户端 v1.2"; textSize = 20f }
         ipInput = EditText(this).apply {
             hint = "电脑局域网 IP"
             setText(getSharedPreferences("cfg", MODE_PRIVATE).getString("pc_ip", "10.53.150.16"))

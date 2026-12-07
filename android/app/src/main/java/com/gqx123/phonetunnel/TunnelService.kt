@@ -193,7 +193,7 @@ class TunnelService : Service() {
                 val t = Socket()
                 t.connect(InetSocketAddress(host, port), 15000)
                 t.tcpNoDelay = true
-                t.getOutputStream().apply {
+                tunnel.getOutputStream().apply {
                     write("HTTP/1.1 200 Connection established\r\n\r\n".toByteArray(Charsets.US_ASCII))
                     flush()
                 }
