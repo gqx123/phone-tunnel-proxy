@@ -1,6 +1,7 @@
 # phone-tunnel-proxy
 
-把手机上 VPN 的联网能力，通过多条 TCP 长连接"搬运"到电脑，变成浏览器可直接使用的本地 HTTP 代理。仅依赖 Python 标准库，无第三方包。
+把手机上 VPN 的联网能力，通过多条 TCP 长连接"搬运"到电脑，变成浏览器、
+git 命令行都能直接使用的本地 HTTP 代理。仅依赖 Python 标准库，无第三方包。
 
 ## 架构
 
@@ -16,6 +17,11 @@
 - 代理端口：只绑回环，绝不暴露局域网；浏览器把它当普通 HTTP 代理用
 
 ## 快速开始（电脑端）
+
+双击 `启动代理.bat` 即可：已在运行会提示"无需重复启动"，不会端口冲突；
+关闭窗口即停止服务。
+
+手动启动：
 
 ```powershell
 python pc_server.py --token <你的密钥>
@@ -35,40 +41,51 @@ python pc_server.py --token <你的密钥>
 3. **把 ZeroOmega 的启动情景模式设为 auto switch**——否则浏览器每次重启都停在
    "直接连接"，规则等于没生效（最容易踩的坑）
 
+git 命令行这类程序不读浏览器扩展，配置方法见下一节。
+
+## git 命令行走隧道代理
+
+git 命令行不读浏览器代理设置，需要显式配置。推荐只让 github.com 走隧道，
+不影响访问其他代码托管站：
+
+```powershell
+git config --global http.https://github.com.proxy http://127.0.0.1:8888
+```
+
+- 撤销：`git config --global --unset http.https://github.com.proxy`
+- 前提：电脑端服务在跑、手机端在线
+- GitHub 官方 CLI（`gh`）不读 git 配置，用环境变量传同一地址：
+  `set HTTPS_PROXY=http://127.0.0.1:8888`
+
 ## 手机端
 
-见 [docs/phone-setup.md](docs/phone-setup.md)：协议对接规范、参数建议、常见坑。
+见 [docs/phone-setup.md](docs/phone-setup.md)：现成脚本使用步骤、协议对接
+规范、参数建议、常见坑。
 
 ## 目录结构
 
 ```
 pc_server.py          电脑端隧道代理服务（核心）
-tests/                自测（mock_phone + probe_client + test_all，6 项）
-pac_server.py         可选：PAC 托管服务（127.0.0.1:8890）
-proxy.pac             可选：PAC 脚本示例（全量走代理）
-server.py             可选：局域网文件分享服务
-index.html            可选：文件分享前端页
+启动代理.bat          电脑端一键启动（双击即用）
+phone/                手机端三件套（phone_client.py + tinyproxy.conf + start.sh）
+docs/                 手机端配置文档（phone-setup.md）
 ```
-
-注意：`server.py` 默认端口与 `pc_server.py` 的隧道口同为 8123，两者不能同时跑；
-要同跑请改 `server.py` 顶部的 `PORT`。
 
 ## 自测
 
-```powershell
-python tests/test_all.py
-```
+本机自测脚本在 `_selftest/`（被 .gitignore 排除，不入库），覆盖 6 项：
+认证失败被拒、认证成功、白名单拒绝、HTTP 转发、CONNECT 隧道转发、
+空池 5 秒超时。使用临时端口，不影响正式服务。
 
-验证 6 项：认证失败被拒、认证成功、白名单拒绝、HTTP 转发、CONNECT 隧道转发、
-空池 5 秒超时。使用临时端口（18123/18887 等），不影响正式服务。
+```powershell
+python _selftest/test_all.py
+```
 
 ## 已知问题与经验
 
 - **手机端连接池太小会打空池**：浏览器开一个页面要并发十几条连接，POOL=4 时
   极易耗尽；代理端口对空池最多等 5 秒就断开，浏览器侧表现为连接被中止。
-  手机端建议 POOL=16 起。
-- **Chromium 的 PAC 兼容性**：实测 PAC 脚本能下载但可能执行回退 DIRECT，
-  浏览器走代理优先用 ZeroOmega 显式代理，PAC 仅作其他场景的备选。
+  手机端建议 POOL=16 起（`phone/` 里的脚本已是 16）。
 - **"连接都在但全部超时"** = 手机 TCP 还连着、VPN 出口已断。先在手机上确认
   VPN 正常，再看代理服务。
 
