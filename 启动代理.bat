@@ -1,6 +1,6 @@
 @echo off
 title 隧道代理服务端
-cd /d E:\Ai\temp
+cd /d "%~dp0"
 netstat -ano | findstr /R /C:":8123 .*LISTENING" >nul 2>&1
 if not errorlevel 1 (
   echo [提示] 隧道代理已在运行，无需重复启动。
