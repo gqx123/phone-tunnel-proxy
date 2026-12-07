@@ -39,7 +39,7 @@ class TunnelService : Service() {
 
         fun logSnapshot(): String = synchronized(logs) { logs.joinToString("\n") }
 
-        private fun log(m: String) {
+        fun appendLog(m: String) {
             val t = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
             synchronized(logs) {
                 logs.addLast("$t  $m")
@@ -73,7 +73,7 @@ class TunnelService : Service() {
             exec = Executors.newCachedThreadPool()
             val pm = getSystemService(POWER_SERVICE) as PowerManager
             wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PhoneTunnel:core").apply { acquire() }
-            log("启动：目标 $pcHost:$PC_PORT，池 $POOL")
+            appendLog("启动：目标 $pcHost:$PC_PORT，池 $POOL")
             repeat(POOL) { i ->
                 val ex = exec
                 if (ex != null) ex.submit { worker(i) }
@@ -115,7 +115,7 @@ class TunnelService : Service() {
                 out.flush()
                 val line = readLineRaw(inp)
                 if (line?.trim() != "OK") {
-                    log("[$i] 认证失败，5 秒后重试")
+                    appendLog("[$i] 认证失败（${line ?: "无响应"}），5 秒后重试")
                     closeQuietly(s)
                     tracked.remove(s)
                     sleepBreakable(5000)
@@ -124,7 +124,7 @@ class TunnelService : Service() {
                 s.soTimeout = 0
                 delay = 1000L
                 READY.incrementAndGet()
-                log("[$i] 已就绪")
+                appendLog("[$i] 已就绪")
                 val first = ByteArray(65536)
                 val n = try {
                     inp.read(first)
@@ -133,13 +133,13 @@ class TunnelService : Service() {
                 }
                 READY.decrementAndGet()
                 if (n <= 0) {
-                    log("[$i] 连接被关闭")
+                    appendLog("[$i] 连接被电脑关闭")
                     closeQuietly(s)
                     tracked.remove(s)
                     continue
                 }
                 tracked.remove(s)
-                log("[$i] 被使用，转发中")
+                appendLog("[$i] 被使用，转发中")
                 ACTIVE.incrementAndGet()
                 val payload = first.copyOf(n)
                 val ex = exec
@@ -160,7 +160,7 @@ class TunnelService : Service() {
                 closeQuietly(s)
                 tracked.remove(s)
                 if (!running) break
-                log("[$i] 连接失败: ${e.message ?: e.javaClass.simpleName}，${delay / 1000} 秒后重试")
+                appendLog("[$i] 连接失败: ${e.message ?: e.javaClass.simpleName}，${delay / 1000} 秒后重试")
                 sleepBreakable(delay)
                 delay = minOf(delay * 2, 30000L)
             }
@@ -174,9 +174,22 @@ class TunnelService : Service() {
         var target: Socket? = null
         try {
             if (parts.size >= 2 && parts[0].equals("CONNECT", ignoreCase = true)) {
-                val hp = parts[1].split(":")
-                val host = hp[0]
-                val port = hp.getOrNull(1)?.toIntOrNull() ?: 443
+                val authority = parts[1]
+                var host: String
+                var port = 443
+                if (authority.startsWith("[")) {
+                    val end = authority.indexOf(']')
+                    host = authority.substring(1, end)
+                    if (authority.length > end + 2) port = authority.substring(end + 2).toIntOrNull() ?: 443
+                } else {
+                    val idx = authority.lastIndexOf(':')
+                    if (idx > 0 && authority.count { it == ':' } == 1) {
+                        host = authority.substring(0, idx)
+                        port = authority.substring(idx + 1).toIntOrNull() ?: 443
+                    } else {
+                        host = authority
+                    }
+                }
                 val t = Socket()
                 t.connect(InetSocketAddress(host, port), 15000)
                 t.tcpNoDelay = true
@@ -185,7 +198,7 @@ class TunnelService : Service() {
                     flush()
                 }
                 target = t
-                log("CONNECT $host:$port")
+                appendLog("CONNECT $host:$port 已建立")
             } else if (parts.size >= 2 && parts[1].startsWith("http://", ignoreCase = true)) {
                 val u = Uri.parse(parts[1])
                 val host = u.host ?: throw IllegalArgumentException("bad url")
@@ -196,9 +209,9 @@ class TunnelService : Service() {
                 t.getOutputStream().write(first)
                 t.getOutputStream().flush()
                 target = t
-                log("HTTP $host:$port")
+                appendLog("HTTP $host:$port 已建立")
             } else {
-                log("未知请求: $firstLine")
+                appendLog("未知请求: $firstLine")
                 return
             }
             val tgt = target ?: return
@@ -210,8 +223,9 @@ class TunnelService : Service() {
             t2.start()
             t1.join()
             t2.join()
+            appendLog("转发结束")
         } catch (e: Exception) {
-            log("转发异常: ${e.message ?: e.javaClass.simpleName}")
+            appendLog("转发异常: ${e.message ?: e.javaClass.simpleName}（出站失败多因 VPN 名单未勾本 APP）")
         } finally {
             closeQuietly(target)
             closeQuietly(tunnel)
@@ -272,7 +286,7 @@ class TunnelService : Service() {
         } catch (_: Exception) {
         }
         svcRunning = false
-        log("服务已停止")
+        appendLog("服务已停止")
         super.onDestroy()
     }
 }

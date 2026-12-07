@@ -8,6 +8,9 @@ on:
       - ".github/workflows/build-apk.yml"
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -22,6 +25,23 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
+
+      - name: Ensure debug keystore
+        run: |
+          if [ ! -f android/keystore/debug.keystore ]; then
+            mkdir -p android/keystore
+            keytool -genkeypair -keystore android/keystore/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Commit keystore if new
+        run: |
+          if [ -n "$(git status --porcelain android/keystore)" ]; then
+            git config user.name "github-actions"
+            git config user.email "github-actions@github.com"
+            git add android/keystore/debug.keystore
+            git commit -m "固定调试签名 [skip ci]"
+            git push
+          fi
 
       - name: Build debug APK
         run: gradle -p android assembleDebug --no-daemon
